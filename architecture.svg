@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1520" viewBox="0 0 1280 1520" role="img" aria-labelledby="title desc">
+  <title id="title">GGUF Parser Internal Architecture</title>
+  <desc id="desc">Layered architecture and data flow of the dump_gguf C program.</desc>
+  <defs>
+    <style>
+      .bg { fill: #f6f8fb; }
+      .title { font: 700 36px 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif; fill: #0f172a; }
+      .subtitle { font: 500 18px 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif; fill: #334155; }
+      .layer-title { font: 700 20px 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif; fill: #0f172a; }
+      .item { font: 500 16px 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif; fill: #1e293b; }
+      .note { font: 500 15px 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif; fill: #334155; }
+      .box { fill: #ffffff; stroke: #cbd5e1; stroke-width: 2; rx: 14; }
+      .box-blue { fill: #e8f1ff; stroke: #93c5fd; stroke-width: 2; rx: 14; }
+      .box-green { fill: #eafaf1; stroke: #86efac; stroke-width: 2; rx: 14; }
+      .box-amber { fill: #fff7e6; stroke: #fcd34d; stroke-width: 2; rx: 14; }
+      .box-violet { fill: #f3e8ff; stroke: #c4b5fd; stroke-width: 2; rx: 14; }
+      .arrow { stroke: #64748b; stroke-width: 2.5; marker-end: url(#arrow); fill: none; }
+      .dashed { stroke-dasharray: 8 6; }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" x="0" y="0" width="1280" height="1520"/>
+
+  <text class="title" x="70" y="70">dump_gguf 程式內部結構圖</text>
+  <text class="subtitle" x="70" y="105">自上而下解析 GGUF：檔頭 → Metadata(KV) → Tensor 描述表</text>
+
+  <rect class="box-blue" x="70" y="150" width="1140" height="140"/>
+  <text class="layer-title" x="95" y="190">Layer 1: 主流程控制（main）</text>
+  <text class="item" x="95" y="225">1) 開檔、讀檔案大小，2) 驗證 header/magic，3) 逐筆讀 KV，4) 逐筆讀 tensor header，5) 輸出結果後關檔</text>
+  <text class="note" x="95" y="258">錯誤時立即中止，確保資源釋放（free/fclose）</text>
+
+  <rect class="box" x="70" y="330" width="550" height="220"/>
+  <text class="layer-title" x="95" y="365">Layer 2A: 基礎讀取器（Little Endian）</text>
+  <text class="item" x="95" y="400">read_exact</text>
+  <text class="item" x="95" y="430">read_u8/u16/u32/u64</text>
+  <text class="item" x="95" y="460">read_i8/i16/i32/i64</text>
+  <text class="item" x="95" y="490">read_f32/read_f64（bit pattern 轉型）</text>
+  <text class="note" x="95" y="523">提供一致、可組合的 typed read API</text>
+
+  <rect class="box" x="660" y="330" width="550" height="220"/>
+  <text class="layer-title" x="685" y="365">Layer 2B: 型別映射</text>
+  <text class="item" x="685" y="400">gguf_type enum / gguf_type_name</text>
+  <text class="item" x="685" y="430">ggml_type_name</text>
+  <text class="note" x="685" y="463">把數值 ID 轉成人類可讀名稱</text>
+  <text class="note" x="685" y="493">例如：GGUF_TYPE_STRING、F16、Q4_K</text>
+
+  <rect class="box-green" x="70" y="590" width="550" height="260"/>
+  <text class="layer-title" x="95" y="625">Layer 3A: Metadata/KV 解析</text>
+  <text class="item" x="95" y="660">read_gguf_string：讀 key 與字串 value</text>
+  <text class="item" x="95" y="690">print_scalar_value：輸出純量型別</text>
+  <text class="item" x="95" y="720">print_array_value：讀 array header + 前 8 筆預覽</text>
+  <text class="item" x="95" y="750">skip_value_by_type：跳過未預覽元素</text>
+  <text class="note" x="95" y="783">大陣列不全印，避免終端輸出爆量</text>
+  <text class="note" x="95" y="813">nested array 目前標示為 unsupported</text>
+
+  <rect class="box-amber" x="660" y="590" width="550" height="260"/>
+  <text class="layer-title" x="685" y="625">Layer 3B: Tensor 描述表解析</text>
+  <text class="item" x="685" y="660">tensor name（gguf string）</text>
+  <text class="item" x="685" y="690">n_dims + dims[]（最多 8 維）</text>
+  <text class="item" x="685" y="720">ggml_type + offset</text>
+  <text class="item" x="685" y="750">輸出 type、shape、offset</text>
+  <text class="note" x="685" y="783">僅讀 tensor metadata，不讀 tensor data body</text>
+
+  <rect class="box-violet" x="70" y="890" width="1140" height="260"/>
+  <text class="layer-title" x="95" y="925">Layer 4: 安全性與穩定性設計</text>
+  <text class="item" x="95" y="960">- 所有讀取函式回傳 bool，主流程逐步檢查</text>
+  <text class="item" x="95" y="990">- read_gguf_string 先檢查長度，再 malloc(len + 1)</text>
+  <text class="item" x="95" y="1020">- skip_bytes 優先 fseek，不可用時 fallback 逐塊讀取</text>
+  <text class="item" x="95" y="1050">- 任一步驟失敗立即報錯並退出，避免錯誤狀態繼續解析</text>
+  <text class="item" x="95" y="1080">- free(key/name) 與 fclose 走一致路徑，降低洩漏風險</text>
+
+  <rect class="box" x="70" y="1190" width="1140" height="260"/>
+  <text class="layer-title" x="95" y="1225">資料流（Data Flow）</text>
+  <text class="item" x="95" y="1260">GGUF Binary File</text>
+  <text class="item" x="280" y="1260">→ Header Reader</text>
+  <text class="item" x="455" y="1260">→ KV Parser</text>
+  <text class="item" x="620" y="1260">→ Tensor Header Parser</text>
+  <text class="item" x="900" y="1260">→ Console Output</text>
+  <text class="note" x="95" y="1300">最後輸出 Parsed bytes before tensor data，用於確認解析結束位置</text>
+  <text class="note" x="95" y="1335">若要擴充成 JSON 輸出，可在 KV 與 Tensor 解析完成後改寫輸出層即可</text>
+
+  <line class="arrow" x1="640" y1="290" x2="640" y2="330"/>
+  <line class="arrow" x1="345" y1="550" x2="345" y2="590"/>
+  <line class="arrow" x1="935" y1="550" x2="935" y2="590"/>
+  <line class="arrow" x1="640" y1="850" x2="640" y2="890"/>
+  <line class="arrow dashed" x1="640" y1="1150" x2="640" y2="1190"/>
+</svg>
